@@ -84,10 +84,13 @@ pub fn repos(a: ReposCli) {
                     console::error("没有要改的项\n提示: 直接给选项, 如 gitx repos edit owner/repo -d \"新描述\"");
                 }
                 let filters = merged.to_filters(default_limit);
-                let nwo = repos::resolve(target_opt(&target), &filters, "edit");
-                let repo = repos::fetch_repo(&nwo);
-                repos::show_settings(&repo);
-                console::info("交互式编辑请直接运行 gitx repos 挑一个仓库");
+                if let Some(target) = target {
+                    let filters = merged.to_filters(default_limit);
+                    let nwo = repos::resolve(&target, &filters, "edit");
+                    repos::edit_target(&nwo);
+                } else {
+                    repos::shell(&filters);
+                }
                 return;
             }
             let nwo = resolve(&target, &merged, "edit");

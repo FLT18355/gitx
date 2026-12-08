@@ -5,7 +5,6 @@ use crate::console;
 use crate::git;
 use crate::github;
 use crate::net;
-use serde_json::Value;
 use std::process::Command;
 
 pub const STATES: &[&str] = &["open", "closed", "all"];

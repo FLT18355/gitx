@@ -8,7 +8,6 @@ use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
-pub const DEFAULT_LIMIT: i64 = 10;
 pub const MAX_LIMIT: i64 = 100;
 
 pub fn parse_target(arg: &str) -> Result<github::RepoInfo> {
@@ -173,7 +172,7 @@ pub struct Opts {
 pub fn run(info: &github::RepoInfo, dest: &str, prefix: Option<&str>, opts: &Opts) -> Result<()> {
     let owner = &info.owner;
     let repo = &info.repo;
-    let mut tag = if opts.tag.is_empty() { info.tag.clone() } else { opts.tag.clone() };
+    let tag = if opts.tag.is_empty() { info.tag.clone() } else { opts.tag.clone() };
     if opts.tags {
         list_releases(owner, repo, prefix, opts.limit);
         return Ok(());
@@ -216,9 +215,6 @@ pub fn run(info: &github::RepoInfo, dest: &str, prefix: Option<&str>, opts: &Opt
         .and_then(|v| v.as_str())
         .map(str::to_string)
         .unwrap_or_else(|| tag.clone());
-    if tag.is_empty() {
-        tag = rel_tag.clone();
-    }
     show_release(owner, repo, &release, &rel_tag);
     let all_assets: Vec<Value> = release.get("assets").and_then(|v| v.as_array()).cloned().unwrap_or_default();
     if opts.list_only {

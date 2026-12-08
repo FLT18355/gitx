@@ -2,25 +2,7 @@
 
 use crate::config;
 use crate::console;
-use std::io::Write;
-use std::process::{Command, Stdio};
-
-pub fn run(args: &[String]) -> i32 {
-    match Command::new("git").args(args).status() {
-        Ok(status) => status.code().unwrap_or(1),
-        Err(_) => {
-            eprintln!("gitx: 未找到 git, 请先安装 git 并确保在 PATH 中");
-            127
-        }
-    }
-}
-
-pub fn run_interactive(args: &[String]) -> i32 {
-    match Command::new("git").args(args).stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit()).status() {
-        Ok(status) => status.code().unwrap_or(1),
-        Err(_) => 127,
-    }
-}
+use std::process::Command;
 
 pub fn capture(args: &[String]) -> (i32, String) {
     match Command::new(args[0].as_str()).args(&args[1..]).output() {
@@ -540,8 +522,4 @@ pub fn exec_git(args: &[String]) -> i32 {
             127
         }
     }
-}
-
-pub fn write_stdin(text: &str) {
-    let _ = std::io::stdout().write_all(text.as_bytes());
 }

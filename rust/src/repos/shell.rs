@@ -144,3 +144,8 @@ pub fn shell(filters: &Filters) {
     let repo = fetch_repo(&nwo);
     edit_form(&nwo, &repo);
 }
+
+pub fn edit_target(nwo: &str) {
+    let repo = fetch_repo(nwo);
+    edit_form(nwo, &repo);
+}

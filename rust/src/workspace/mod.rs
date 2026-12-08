@@ -9,7 +9,7 @@ use crate::console;
 use crate::download;
 use crate::git;
 use crate::github;
-use anyhow::{bail, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -103,9 +103,10 @@ pub fn normalize(mut data: Registry) -> Registry {
 
 pub fn load_registry() -> Registry {
     let path = registry_path();
-    let data = fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Registry>(&text).ok())
+    let text = fs::read_to_string(&path).ok();
+    let data = text
+        .as_deref()
+        .and_then(parse_registry)
         .unwrap_or_else(|| Registry {
             version: 2,
             default: DEFAULT_SPACE.into(),
@@ -116,6 +117,26 @@ pub fn load_registry() -> Registry {
         let _ = save_registry(&normalized);
     }
     normalized
+}
+
+fn parse_registry(text: &str) -> Option<Registry> {
+    if let Ok(registry) = serde_json::from_str::<Registry>(text) {
+        return Some(registry);
+    }
+    // 旧版单工作区清单: {repos: {...}} / {version:1, repos: {...}}
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let repos_value = value.get("repos")?.as_object()?;
+    let mut repos = BTreeMap::new();
+    for (key, item) in repos_value {
+        if let Ok(repo) = serde_json::from_value::<RepoItem>(item.clone()) {
+            repos.insert(key.clone(), repo);
+        }
+    }
+    Some(Registry {
+        version: 2,
+        default: DEFAULT_SPACE.into(),
+        spaces: BTreeMap::from([(DEFAULT_SPACE.into(), Space { root: default_root(), repos })]),
+    })
 }
 
 pub fn save_registry(data: &Registry) -> Result<()> {
@@ -356,13 +377,6 @@ fn clone_local(source: &str, dest: &str, opts: &CloneOpts, chosen: &str) -> Stri
     path_str
 }
 
-pub fn set_default() {
-    let cfg = config::load();
-    let _ = cfg;
-    let data = load_registry();
-    console::info(&format!("默认工作区: {} ({})", data.default, data.spaces.get(&data.default).map(|s| s.root.clone()).unwrap_or_default()));
-}
-
 pub fn use_or_show(name: &str, dir: &str) {
     if name.is_empty() {
         let data = load_registry();
@@ -480,6 +494,3 @@ pub fn repo_brief(item: &RepoItem) -> String {
     format!("{} {} {}", parts.first().copied().unwrap_or(""), parts.get(1).copied().unwrap_or(""), parts.get(3).copied().unwrap_or("").chars().take(32).collect::<String>())
 }
 
-pub fn ensure_space(name: &str) -> String {
-    space_name(name)
-}

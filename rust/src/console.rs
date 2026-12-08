@@ -13,7 +13,6 @@ pub enum S {
     Ok,
     Warn,
     Err,
-    Tag,
 }
 
 fn ansi(style: S) -> &'static str {
@@ -25,7 +24,6 @@ fn ansi(style: S) -> &'static str {
         S::Ok => "\x1b[38;2;166;227;161m",
         S::Warn => "\x1b[38;2;249;226;175m",
         S::Err => "\x1b[38;2;243;139;168m",
-        S::Tag => "\x1b[38;2;245;194;231m",
     }
 }
 
@@ -258,17 +256,18 @@ pub fn ask(prompt: &str, default: bool) -> bool {
     }
 }
 
-pub fn confirm_or_exit(prompt: &str) {
-    if !ask(prompt, false) {
-        error("已取消");
-    }
-}
 
 pub fn is_terminal() -> bool {
     io::stdin().is_terminal()
 }
 
 pub fn open_browser(url: &str) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).status();
+        return;
+    }
+    #[cfg(not(windows))]
     for opener in ["xdg-open", "open"] {
         if std::process::Command::new(opener)
             .arg(url)

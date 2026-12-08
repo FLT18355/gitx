@@ -5,9 +5,8 @@ use crate::config;
 use crate::console;
 use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
-use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -65,6 +64,9 @@ pub fn api_get(url: &str, prefix: Option<&str>, quiet: bool) -> Option<Value> {
             Some(data)
         }
         Err(ureq::Error::StatusCode(code)) => {
+            if prefix.is_some() && code >= 500 {
+                return api_get(url, None, quiet);
+            }
             if !quiet {
                 match code {
                     404 => console::soft_error("未找到该资源\n提示: 检查 owner/repo 是否正确, 或用 --tags 查看可用标签"),
@@ -77,6 +79,9 @@ pub fn api_get(url: &str, prefix: Option<&str>, quiet: bool) -> Option<Value> {
             None
         }
         Err(err) => {
+            if prefix.is_some() {
+                return api_get(url, None, quiet);
+            }
             if !quiet {
                 console::soft_error(&format!("API 请求失败: {err}\n提示: gitx proxy test 检查加速源, 或 --no-proxy 直连"));
             }
@@ -166,8 +171,18 @@ pub fn fetch(
             let _ = fs::remove_file(&part);
             return fetch(url, dest, prefix, headers, size, false);
         }
-        Err(ureq::Error::StatusCode(code)) => bail!("下载失败 HTTP {code}: {url}"),
-        Err(err) => bail!("下载失败: {err}\n提示: gitx proxy test 检查加速源, 或 gitx proxy on 开启加速"),
+        Err(ureq::Error::StatusCode(code)) => {
+            if prefix.is_some() && code >= 500 {
+                return fetch(url, dest, None, headers, size, resume);
+            }
+            bail!("下载失败 HTTP {code}: {url}")
+        }
+        Err(err) => {
+            if prefix.is_some() {
+                return fetch(url, dest, None, headers, size, resume);
+            }
+            bail!("下载失败: {err}\n提示: gitx proxy test 检查加速源, 或 gitx proxy on 开启加速")
+        }
     };
     let status = resp.status().as_u16();
     let append = start > 0 && status == 206;
@@ -220,8 +235,4 @@ pub fn urlencode(text: &str) -> String {
         }
     }
     out
-}
-
-pub fn header_map(_resp: &ureq::http::Response<ureq::Body>) -> HashMap<String, String> {
-    HashMap::new()
 }

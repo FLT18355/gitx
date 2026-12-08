@@ -4,7 +4,6 @@ use crate::cache;
 use crate::console;
 use crate::gh;
 use serde_json::Value;
-use std::fs;
 use std::path::Path;
 
 const LIST_FIELDS: &str = "tagName,name,isDraft,isPrerelease,isLatest,createdAt,publishedAt";
@@ -218,10 +217,4 @@ pub fn delete(tag: &str, target: &str, cleanup_tag: bool, yes: bool) {
     gh::run(&gh, &args, "删除发行版");
     cache::flush();
     console::done(&format!("发行版 {tag} 已删除{}", if cleanup_tag { " (标签一并删除)" } else { "" }));
-}
-
-pub fn check_notes_file(path: &str) {
-    if !path.is_empty() && path != "-" && !fs::read_to_string(path).is_ok() {
-        console::error(&format!("读取说明文件失败: {path}"));
-    }
 }

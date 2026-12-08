@@ -4,7 +4,7 @@
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub const PROVIDERS: &[(&str, &str)] = &[
     ("v6", "https://v6.gh-proxy.org"),
@@ -312,7 +312,7 @@ pub fn save(cfg: &Config) -> Result<()> {
         for (key, value, comment) in *items {
             let line = toml_line(key, value);
             let pad = 30usize.saturating_sub(line.chars().count()).max(1);
-            text.push_str(&format!("{line}{}{comment}\n", " ".repeat(pad)));
+            text.push_str(&format!("{line}{}# {comment}\n", " ".repeat(pad)));
         }
         text.push('\n');
     }
@@ -456,10 +456,6 @@ pub fn active_proxy(flag: Option<&str>, no_proxy: bool, release: bool, cfg: &Con
     resolve(&name)
 }
 
-pub fn release_source(cfg: &Config) -> String {
-    cfg.release_proxy.clone()
-}
-
 /// git 的 insteadOf 加速参数 (只在本次命令生效).
 pub fn proxy_args(prefix: Option<&str>) -> Vec<String> {
     let Some(prefix) = prefix else { return Vec::new() };
@@ -532,8 +528,4 @@ pub fn probe(prefix: Option<&str>) -> (f64, bool) {
         .output();
     let ok = output.map(|o| o.status.success()).unwrap_or(false);
     (started.elapsed().as_secs_f64() * 1000.0, ok)
-}
-
-pub fn config_file_exists() -> bool {
-    Path::new(&config_path()).exists()
 }

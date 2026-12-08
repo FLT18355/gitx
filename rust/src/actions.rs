@@ -2,7 +2,6 @@
 
 use crate::console;
 use crate::gh;
-use serde_json::Value;
 
 const LIST_FIELDS: &str = "databaseId,displayTitle,workflowName,status,conclusion,headBranch,event,createdAt,url,headSha";
 const VIEW_FIELDS: &str = "attempt,conclusion,createdAt,databaseId,displayTitle,event,headBranch,headSha,name,number,startedAt,status,updatedAt,url,workflowName,jobs";
@@ -302,8 +301,4 @@ pub fn dispatch(workflow: &str, target: &str, ref_: &str, fields: &[String], raw
     if json_input { args.push("--json".into()); }
     gh::run(&gh, &args, "触发工作流");
     console::done(&format!("已触发 {workflow}   看进度: gitx actions{}", if ref_.is_empty() { String::new() } else { format!(" --branch {ref_}") }));
-}
-
-pub fn value<'a>(v: &'a Value, key: &str) -> &'a str {
-    v.get(key).and_then(|x| x.as_str()).unwrap_or("")
 }

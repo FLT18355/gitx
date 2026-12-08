@@ -1,6 +1,5 @@
 //! gh CLI 共用层: 定位 / 登录态 / 调用 / 限额表格喵~
 
-use crate::config;
 use crate::console;
 use crate::github;
 use serde_json::Value;
@@ -208,10 +207,4 @@ pub fn api(raw_args: &[String]) {
     let mut full = vec!["api".to_string()];
     full.extend(args);
     run(&gh, &full, "调用 GitHub API");
-}
-
-pub fn default_repo() -> Option<String> {
-    let cfg = config::load();
-    let url = crate::git::remote_url(&cfg.remote, ".");
-    github::owner_repo(&url).map(|(o, r)| format!("{o}/{r}"))
 }

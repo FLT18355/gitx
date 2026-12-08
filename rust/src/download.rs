@@ -135,7 +135,15 @@ pub fn download_repo(info: &RepoInfo, dest: &str, prefix: Option<&str>, opts: &O
         if prefix.is_some() { " [加速]" } else { "" }
     ));
     if git_clone(&clone_url, dest, opts.depth, &branch, &extra, prefix) != 0 {
-        bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
+        if prefix.is_some() {
+            console::warn("加速源克隆失败, 改用直连重试...");
+            let _ = fs::remove_dir_all(dest);
+            if git_clone(&direct, dest, opts.depth, &branch, &extra, None) != 0 {
+                bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
+            }
+        } else {
+            bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
+        }
     }
     if prefix.is_some() {
         let _ = Command::new("git")
@@ -174,8 +182,25 @@ fn download_folder(info: &RepoInfo, dest: &str, prefix: Option<&str>, opts: &Opt
             args.extend(["--depth".into(), opts.depth.to_string()]);
         }
         args.extend(["--branch".into(), branch.clone(), clone_url.clone(), tmp.to_string_lossy().into_owned()]);
-        if Command::new(&args[0]).args(&args[1..]).status().map(|s| s.success()).unwrap_or(false) == false {
-            bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
+        if !Command::new(&args[0]).args(&args[1..]).status().map(|s| s.success()).unwrap_or(false) {
+            if prefix.is_some() {
+                console::warn("加速源克隆失败, 改用直连重试...");
+                let _ = fs::remove_dir_all(&tmp);
+                let mut retry = vec!["git".to_string()];
+                retry.extend(args.iter().filter(|a| !a.starts_with("url.") && *a != "-c").cloned());
+                // 清理 -c 参数: 重新构造最稳
+                let mut direct_args = vec!["git".to_string(), "clone".into(), "--no-checkout".into(), "--sparse".into(), "--filter=blob:none".into()];
+                if opts.depth > 0 {
+                    direct_args.extend(["--depth".into(), opts.depth.to_string()]);
+                }
+                direct_args.extend(["--branch".into(), branch.clone(), direct.clone(), tmp.to_string_lossy().into_owned()]);
+                let _ = retry;
+                if !Command::new(&direct_args[0]).args(&direct_args[1..]).status().map(|s| s.success()).unwrap_or(false) {
+                    bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
+                }
+            } else {
+                bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
+            }
         }
         for step_args in [
             vec!["sparse-checkout".to_string(), "set".into(), "--no-cone".into(), info.path.clone()],

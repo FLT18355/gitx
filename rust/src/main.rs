@@ -51,6 +51,7 @@ const REMOTE_SUBS: &[&str] = &["list", "add", "remove", "rename", "set-url", "sh
 const SUBMODULE_SUBS: &[&str] = &["add", "update", "status", "sync", "remove", "list"];
 
 fn main() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {

@@ -2,22 +2,19 @@
 
 mod shell;
 
-pub use shell::shell;
+pub use shell::{edit_target, shell};
 
 use crate::config;
 use crate::console;
 use crate::download;
 use crate::gh;
-use crate::git;
 use crate::github;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 pub const LIST_FIELDS: &str = "nameWithOwner,description,visibility,isPrivate,isFork,isArchived,isTemplate,viewerHasStarred,viewerCanAdminister,stargazerCount,forkCount,primaryLanguage,homepageUrl,repositoryTopics,defaultBranchRef,hasIssuesEnabled,hasWikiEnabled,hasProjectsEnabled,hasDiscussionsEnabled,updatedAt,pushedAt,url";
 pub const VIEW_FIELDS: &str = "nameWithOwner,description,visibility,isPrivate,isFork,isArchived,isTemplate,viewerHasStarred,viewerCanAdminister,stargazerCount,forkCount,primaryLanguage,homepageUrl,repositoryTopics,defaultBranchRef,hasIssuesEnabled,hasWikiEnabled,hasProjectsEnabled,hasDiscussionsEnabled,updatedAt,pushedAt,url,isInOrganization";
-pub const DEFAULT_LIMIT: i64 = 30;
 
 #[derive(Clone, Debug, Default)]
 pub struct Filters {
@@ -70,6 +67,7 @@ fn filter_args(filters: &Filters) -> Vec<String> {
 }
 
 fn fetch_repos(filters: &Filters) -> Vec<Value> {
+    let _ = filters.fresh;
     let gh = gh_require();
     let mut args = vec!["repo".to_string(), "list".into()];
     if !filters.owner.is_empty() { args.push(filters.owner.clone()); }
@@ -132,7 +130,7 @@ fn repo_table(repos: &[Value], title: &str) {
         table.row(vec![
             (repo.get("nameWithOwner").and_then(|v| v.as_str()).unwrap_or("").into(), console::S::Key),
             (repo.get("description").and_then(|v| v.as_str()).unwrap_or("").chars().take(48).collect(), console::S::Normal),
-            (repo.get("visibility").and_then(|v| v.as_str()).unwrap_or("-").into(), console::S::Dim),
+            (repo.get("visibility").and_then(|v| v.as_str()).unwrap_or("-").to_lowercase(), console::S::Dim),
             (repo.get("stargazerCount").and_then(|v| v.as_i64()).unwrap_or(0).to_string(), console::S::Num),
             (lang.into(), console::S::Normal),
             (repo.get("updatedAt").and_then(|v| v.as_str()).unwrap_or("").chars().take(10).collect(), console::S::Dim),
@@ -212,7 +210,7 @@ pub fn show_settings(repo: &Value) {
     table.row(vec![("描述".into(), console::S::Normal), (repo.get("description").and_then(|v| v.as_str()).unwrap_or("(空)").into(), console::S::Normal)]);
     table.row(vec![("主页".into(), console::S::Normal), (repo.get("homepageUrl").and_then(|v| v.as_str()).unwrap_or("(空)").into(), console::S::Normal)]);
     table.row(vec![("话题".into(), console::S::Normal), (if topics.is_empty() { "(无)".into() } else { topics.join(", ") }, console::S::Normal)]);
-    table.row(vec![("可见性".into(), console::S::Normal), (repo.get("visibility").and_then(|v| v.as_str()).unwrap_or("-").into(), console::S::Normal)]);
+    table.row(vec![("可见性".into(), console::S::Normal), (repo.get("visibility").and_then(|v| v.as_str()).unwrap_or("-").to_lowercase(), console::S::Normal)]);
     table.row(vec![("默认分支".into(), console::S::Normal), (branch.into(), console::S::Normal)]);
     let mut features = Vec::new();
     for (field, zh) in [("hasIssuesEnabled", "议题"), ("hasWikiEnabled", "Wiki"), ("hasProjectsEnabled", "项目"), ("hasDiscussionsEnabled", "讨论")] {
@@ -517,19 +515,23 @@ pub fn starred_shell(owner: &str, page_size: i64, sort: &str, order: &str) {
         return;
     }
     let labels: Vec<String> = items.iter().map(|repo| format!("{}  ★{}  {}", repo.get("full_name").and_then(|v| v.as_str()).unwrap_or(""), repo.get("stargazers_count").and_then(|v| v.as_i64()).unwrap_or(0), repo.get("description").and_then(|v| v.as_str()).unwrap_or(""))).collect();
-    match console::select("挑一个收藏的仓库", &labels) {
-        Some(index) => {
-            let full = items[index].get("full_name").and_then(|v| v.as_str()).unwrap_or("");
-            console::info(&format!("已选: {full}  (可用: gitx repos clone {full})"));
+    let Some(index) = console::select("挑一个收藏的仓库", &labels) else {
+        console::warn("已取消");
+        return;
+    };
+    let full = items[index].get("full_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let actions = ["克隆到本地", "看仓库概览", "打开仓库网页", "取消收藏", "退出"];
+    let Some(action) = console::select(&format!("{full} 要做什么?"), &actions.iter().map(|s| s.to_string()).collect::<Vec<_>>()) else { return };
+    match action {
+        0 => clone(&full, "", 0),
+        1 => {
+            let cfg = config::load();
+            let prefix = config::active_proxy(None, false, false, &cfg).unwrap_or(None);
+            crate::hub::stat(&full, prefix.as_deref(), false);
         }
-        None => console::warn("已取消"),
+        2 => console::open_browser(&format!("https://github.com/{full}")),
+        3 => star(&full, false),
+        _ => {}
     }
 }
 
-pub fn quick_clone(target: &str) {
-    clone(target, "", 0);
-}
-
-pub fn command_exists(name: &str) -> bool {
-    Command::new(name).arg("--version").output().is_ok()
-}

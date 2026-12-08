@@ -29,7 +29,7 @@ mod tag;
 mod upgrade;
 mod workspace;
 
-use clap::{CommandFactory, Parser};
+use clap::{ColorChoice, CommandFactory, FromArgMatches};
 use cli::Cli;
 
 const OWN: &[&str] = &[
@@ -72,7 +72,7 @@ fn main() {
         return;
     }
     if first == "-h" || first == "--help" {
-        let mut command = Cli::command();
+        let mut command = Cli::command().color(ColorChoice::Always);
         command.print_help().ok();
         println!();
         return;
@@ -119,8 +119,21 @@ fn main() {
 fn parse_and_run(argv: &[String]) {
     let mut full = vec!["gitx".to_string()];
     full.extend(argv.iter().cloned());
-    match Cli::try_parse_from(full.iter().map(String::as_str)) {
-        Ok(cli) => {
+    let wants_help = argv.iter().any(|arg| arg == "-h" || arg == "--help");
+    let mut command = Cli::command();
+    if wants_help {
+        // proot/Termux 里 isatty 探测不可靠, 帮助一律强制上色喵~
+        command = command.color(ColorChoice::Always);
+    }
+    match command.try_get_matches_from(full.iter()) {
+        Ok(matches) => {
+            let cli = match Cli::from_arg_matches(&matches) {
+                Ok(cli) => cli,
+                Err(err) => {
+                    let _ = err.print();
+                    std::process::exit(err.exit_code());
+                }
+            };
             let code = handlers::run(cli);
             std::process::exit(code);
         }
@@ -200,7 +213,7 @@ fn levenshtein(a: &str, b: &str) -> usize {
 
 fn print_help(rest: &[String]) {
     if rest.is_empty() {
-        let mut command = Cli::command();
+        let mut command = Cli::command().color(ColorChoice::Always);
         command.print_help().ok();
         println!();
         return;
@@ -209,7 +222,7 @@ fn print_help(rest: &[String]) {
         let mut argv: Vec<String> = vec!["gitx".into()];
         argv.extend(rest.iter().cloned());
         argv.push("--help".into());
-        match Cli::try_parse_from(argv.iter().map(String::as_str)) {
+        match Cli::command().color(ColorChoice::Always).try_get_matches_from(argv.iter()) {
             Ok(_) => {}
             Err(err) => {
                 let _ = err.print();

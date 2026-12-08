@@ -57,37 +57,37 @@ pub fn print(text: &str) {
 }
 
 pub fn info(text: &str) {
-    println!("{}", paint(text, S::Normal));
+    println!("{} {}", paint("\u{f05a}", S::Key), text);
 }
 
 pub fn step(text: &str) {
-    println!("{} {}", paint("›", S::Key), text);
+    println!("{} {}", paint("\u{f061}", S::Key), text);
 }
 
 pub fn done(text: &str) {
-    println!("{} {}", paint("✓", S::Ok), text);
+    println!("{} {}", paint("\u{f00c}", S::Ok), text);
 }
 
 pub fn warn(text: &str) {
-    eprintln!("{} {}", paint("!", S::Warn), text);
+    eprintln!("{} {}", paint("\u{f071}", S::Warn), text);
 }
 
 pub fn error(text: &str) -> ! {
-    eprintln!("{} {}", paint("✗", S::Err), text);
+    eprintln!("{} {}", paint("\u{f00d}", S::Err), text);
     std::process::exit(1)
 }
 
 pub fn soft_error(text: &str) {
-    eprintln!("{} {}", paint("✗", S::Err), text);
+    eprintln!("{} {}", paint("\u{f00d}", S::Err), text);
 }
 
 pub fn hint(text: &str) {
-    println!("{} {}", paint("·", S::Dim), paint(text, S::Dim));
+    println!("{} {}", paint("\u{f0eb}", S::Dim), paint(text, S::Dim));
 }
 
 pub fn title(text: &str) {
     println!();
-    println!("{}", paint(text, S::Key));
+    println!("{} {}", paint("\u{f0da}", S::Key), paint(text, S::Key));
 }
 
 pub fn human_size(bytes: u64) -> String {

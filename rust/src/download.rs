@@ -73,7 +73,7 @@ fn configured_branch() -> String {
     config::load().branch
 }
 
-fn pick_branch(info: &RepoInfo, clone_url: &str, override_branch: &str) -> String {
+fn pick_branch(info: &RepoInfo, prefix: Option<&str>, override_branch: &str) -> String {
     if !override_branch.is_empty() {
         return override_branch.into();
     }
@@ -84,23 +84,24 @@ fn pick_branch(info: &RepoInfo, clone_url: &str, override_branch: &str) -> Strin
     if !configured.is_empty() {
         return configured;
     }
-    detect_branch(info, clone_url)
+    detect_branch(info, prefix)
 }
 
-/// 探测默认分支: 先走加速 ls-remote, 失败再直连, 最后问 API.
-fn detect_branch(info: &RepoInfo, clone_url: &str) -> String {
-    let branch = git::default_branch(clone_url);
-    if !branch.is_empty() {
-        return branch;
-    }
+/// 探测默认分支: 依次通过加速源 ls-remote / API, 不直连.
+fn detect_branch(info: &RepoInfo, prefix: Option<&str>) -> String {
     let direct = github::repo_clone_url(&info.owner, &info.repo);
-    let branch = git::default_branch(&direct);
-    if !branch.is_empty() {
-        return branch;
+    for candidate in config::proxy_chain(prefix) {
+        let branch = git::default_branch(&config::wrap(&direct, candidate.as_deref()));
+        if !branch.is_empty() {
+            return branch;
+        }
+        if let Some(data) = net::api_try(&github::api_url(&info.owner, &info.repo, ""), candidate.as_deref()) {
+            if let Some(branch) = data.get("default_branch").and_then(|v| v.as_str()) {
+                return branch.to_string();
+            }
+        }
     }
-    net::api_try(&github::api_url(&info.owner, &info.repo, ""), None)
-        .and_then(|data| data.get("default_branch").and_then(|v| v.as_str()).map(str::to_string))
-        .unwrap_or_default()
+    String::new()
 }
 
 fn git_clone(url: &str, dest: &str, depth: i64, branch: &str, extra: &[String], prefix: Option<&str>) -> i32 {
@@ -121,31 +122,32 @@ fn git_clone(url: &str, dest: &str, depth: i64, branch: &str, extra: &[String], 
 
 pub fn download_repo(info: &RepoInfo, dest: &str, prefix: Option<&str>, opts: &Options) -> Result<()> {
     let direct = github::repo_clone_url(&info.owner, &info.repo);
-    let clone_url = config::wrap(&direct, prefix);
-    let branch = pick_branch(info, &clone_url, &opts.branch);
+    let branch = pick_branch(info, prefix, &opts.branch);
     let mut extra = Vec::new();
     if opts.submodules {
         extra.extend(["--recurse-submodules".into(), "--shallow-submodules".into(), "-j".into(), "4".into()]);
     }
-    console::step(&format!(
-        "正在克隆 {}/{}{}{}",
-        info.owner,
-        info.repo,
-        if branch.is_empty() { String::new() } else { format!(" (分支 {branch})") },
-        if prefix.is_some() { " [加速]" } else { "" }
-    ));
-    if git_clone(&clone_url, dest, opts.depth, &branch, &extra, prefix) != 0 {
-        if prefix.is_some() {
-            console::warn("加速源克隆失败, 改用直连重试...");
-            let _ = fs::remove_dir_all(dest);
-            if git_clone(&direct, dest, opts.depth, &branch, &extra, None) != 0 {
-                bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
-            }
-        } else {
-            bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
+    let mut cloned_with = None;
+    for candidate in config::proxy_chain(prefix) {
+        let clone_url = config::wrap(&direct, candidate.as_deref());
+        console::step(&format!(
+            "正在克隆 {}/{}{}{}",
+            info.owner,
+            info.repo,
+            if branch.is_empty() { String::new() } else { format!(" (分支 {branch})") },
+            if candidate.is_some() { " [加速]" } else { "" }
+        ));
+        if git_clone(&clone_url, dest, opts.depth, &branch, &extra, candidate.as_deref()) == 0 {
+            cloned_with = Some(candidate);
+            break;
         }
+        let _ = fs::remove_dir_all(dest);
+        console::warn("加速源克隆失败, 换下一个节点重试...");
     }
-    if prefix.is_some() {
+    let Some(used_prefix) = cloned_with else {
+        bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
+    };
+    if used_prefix.is_some() {
         let _ = Command::new("git")
             .args(["-C", dest, "remote", "set-url", "origin", &direct])
             .output();
@@ -160,47 +162,33 @@ pub fn download_repo(info: &RepoInfo, dest: &str, prefix: Option<&str>, opts: &O
 
 fn download_folder(info: &RepoInfo, dest: &str, prefix: Option<&str>, opts: &Options) -> Result<()> {
     let direct = github::repo_clone_url(&info.owner, &info.repo);
-    let clone_url = config::wrap(&direct, prefix);
-    let branch = pick_branch(info, &clone_url, &opts.branch);
+    let branch = pick_branch(info, prefix, &opts.branch);
     if branch.is_empty() {
         bail!("无法确定分支, 请用 --branch 指定");
     }
     let tmp = tmp_dir("gitx-sparse");
     let result = (|| -> Result<()> {
-        console::step(&format!(
-            "正在下载文件夹 {} (部分克隆 + 稀疏检出, 分支 {}){}",
-            info.path,
-            branch,
-            if prefix.is_some() { " [加速]" } else { "" }
-        ));
-        let mut args = vec!["git".to_string()];
-        args.extend(config::proxy_args(prefix));
-        args.extend([
-            "clone".into(), "--no-checkout".into(), "--sparse".into(), "--filter=blob:none".into(),
-        ]);
-        if opts.depth > 0 {
-            args.extend(["--depth".into(), opts.depth.to_string()]);
-        }
-        args.extend(["--branch".into(), branch.clone(), clone_url.clone(), tmp.to_string_lossy().into_owned()]);
-        if !Command::new(&args[0]).args(&args[1..]).status().map(|s| s.success()).unwrap_or(false) {
-            if prefix.is_some() {
-                console::warn("加速源克隆失败, 改用直连重试...");
-                let _ = fs::remove_dir_all(&tmp);
-                let mut retry = vec!["git".to_string()];
-                retry.extend(args.iter().filter(|a| !a.starts_with("url.") && *a != "-c").cloned());
-                // 清理 -c 参数: 重新构造最稳
-                let mut direct_args = vec!["git".to_string(), "clone".into(), "--no-checkout".into(), "--sparse".into(), "--filter=blob:none".into()];
-                if opts.depth > 0 {
-                    direct_args.extend(["--depth".into(), opts.depth.to_string()]);
-                }
-                direct_args.extend(["--branch".into(), branch.clone(), direct.clone(), tmp.to_string_lossy().into_owned()]);
-                let _ = retry;
-                if !Command::new(&direct_args[0]).args(&direct_args[1..]).status().map(|s| s.success()).unwrap_or(false) {
-                    bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
-                }
-            } else {
-                bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
+        console::step(&format!("正在下载文件夹 {} (部分克隆 + 稀疏检出, 分支 {})", info.path, branch));
+        let mut cloned = false;
+        for candidate in config::proxy_chain(prefix) {
+            let _ = fs::remove_dir_all(&tmp);
+            let _ = fs::create_dir_all(&tmp);
+            let mut args = vec!["git".to_string()];
+            args.extend(config::proxy_args(candidate.as_deref()));
+            args.extend(["clone".into(), "--no-checkout".into(), "--sparse".into(), "--filter=blob:none".into()]);
+            if opts.depth > 0 {
+                args.extend(["--depth".into(), opts.depth.to_string()]);
             }
+            let clone_url = config::wrap(&direct, candidate.as_deref());
+            args.extend(["--branch".into(), branch.clone(), clone_url, tmp.to_string_lossy().into_owned()]);
+            if Command::new(&args[0]).args(&args[1..]).status().map(|s| s.success()).unwrap_or(false) {
+                cloned = true;
+                break;
+            }
+            console::warn("加速源克隆失败, 换下一个节点重试...");
+        }
+        if !cloned {
+            bail!("克隆失败, 请检查网络或加速源 (gitx proxy test)");
         }
         for step_args in [
             vec!["sparse-checkout".to_string(), "set".into(), "--no-cone".into(), info.path.clone()],
@@ -246,8 +234,7 @@ fn download_archive(info: &RepoInfo, dest: &str, prefix: Option<&str>, opts: &Op
         refname = configured_branch();
     }
     if refname.is_empty() {
-        let direct = github::repo_clone_url(&info.owner, &info.repo);
-        refname = detect_branch(info, &config::wrap(&direct, prefix));
+        refname = detect_branch(info, prefix);
     }
     if refname.is_empty() {
         bail!("无法确定分支, 请用 --branch 指定");

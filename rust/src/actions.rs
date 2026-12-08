@@ -1,6 +1,7 @@
 //! GitHub Actions: 运行列表 / 详情 / 盯 / 重跑 / 取消 / 产物 / 工作流 / 手动触发喵~
 
 use crate::console;
+use std::io::Write;
 use crate::gh;
 
 const LIST_FIELDS: &str = "databaseId,displayTitle,workflowName,status,conclusion,headBranch,event,createdAt,url,headSha";
@@ -158,7 +159,21 @@ pub fn view(run_id: &str, target: &str, opts: &ViewOpts) {
         if opts.log_failed { args.push("--log-failed".into()); }
         if opts.web { args.push("--web".into()); }
         if opts.exit_status { args.push("--exit-status".into()); }
-        gh::run(&gh, &args, "查看运行");
+        if opts.web {
+            gh::run(&gh, &args, "查看运行");
+            return;
+        }
+        let (code, out, err) = gh::capture(&gh, &args);
+        if !out.is_empty() {
+            print!("{out}");
+            let _ = std::io::stdout().flush();
+        }
+        if code != 0 {
+            let reason = if err.is_empty() { "作业未启动或已取消".to_string() } else { err };
+            console::warn(&format!("日志不完整: {reason}"));
+        } else if opts.log_failed && out.trim().is_empty() {
+            console::warn("没有失败日志 (运行可能已取消, 或所有作业都成功)");
+        }
         return;
     }
     args.extend(["--json".into(), VIEW_FIELDS.into()]);

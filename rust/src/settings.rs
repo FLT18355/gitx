@@ -5,7 +5,6 @@ use crate::console;
 use crate::git;
 use crate::proxy;
 use std::process::Command;
-use std::time::Instant;
 
 pub fn config_list() {
     config::ensure_file();
@@ -149,45 +148,4 @@ fn doctor_fix() {
         }
     }
     console::done("修复完成");
-}
-
-pub fn daemon_status() {
-    let cfg = config::load();
-    let mut table = console::Table::new(&["项目", "值"]).title("守护进程");
-    table.row(vec![("配置 daemon".into(), console::S::Normal), (cfg.daemon.to_string(), console::S::Normal)]);
-    table.row(vec![("实现".into(), console::S::Normal), ("Rust 版启动开销本身很低, 不维护后台守护进程".into(), console::S::Dim)]);
-    table.row(vec![("兼容".into(), console::S::Normal), ("status / start / stop / restart 保留为无副作用命令".into(), console::S::Dim)]);
-    table.print();
-}
-
-pub fn daemon_control(action: &str) {
-    match action {
-        "start" => console::info("Rust 版无需守护进程: 直接运行即可 (本命令不启动后台进程)"),
-        "stop" => console::info("没有后台守护进程需要停止"),
-        "restart" => console::info("Rust 版无需守护进程: 无需重启"),
-        _ => daemon_status(),
-    }
-}
-
-pub fn daemon_bench(runs: i64, cmd: &str) {
-    let exe = std::env::current_exe().unwrap_or_else(|_| "gitx".into());
-    let argv: Vec<String> = cmd.split_whitespace().map(str::to_string).collect();
-    let count = runs.max(1);
-    console::step(&format!("各跑 {count} 轮: gitx {cmd}"));
-    let mut times = Vec::new();
-    for _ in 0..count {
-        let started = Instant::now();
-        let _ = Command::new(&exe).args(&argv).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-        times.push(started.elapsed().as_secs_f64() * 1000.0);
-    }
-    times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let median = times[times.len() / 2];
-    let mut table = console::Table::new(&["走法", "中位耗时"]).title("启动耗时实测");
-    table.row(vec![("直接执行 (Rust)".into(), console::S::Normal), (format!("{median:.0} ms"), console::S::Num)]);
-    table.print();
-    console::info("Rust 版没有 Python 导入开销, 不需要 daemon 那层加速");
-}
-
-pub fn daemon_serve() {
-    console::info("Rust 版没有前台守护进程 (serve 保留为兼容命令)");
 }

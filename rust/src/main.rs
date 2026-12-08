@@ -29,6 +29,7 @@ mod tag;
 mod upgrade;
 mod workspace;
 
+use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::{ColorChoice, CommandFactory, FromArgMatches};
 use cli::Cli;
 
@@ -37,7 +38,7 @@ const OWN: &[&str] = &[
     "graph", "lg", "branches", "tidy", "url", "branch", "switch", "merge", "rebase", "stash",
     "tag", "commit", "diff", "discard", "clean", "search", "stat", "web", "ignore", "remote",
     "submodule", "pr", "actions", "publish", "repos", "proxy", "auth", "api", "ws", "workspace",
-    "config", "cache", "daemon", "upgrade", "doctor", "help",
+    "config", "cache", "upgrade", "doctor", "help",
 ];
 
 const WS_SUBS: &[&str] = &[
@@ -72,7 +73,7 @@ fn main() {
         return;
     }
     if first == "-h" || first == "--help" {
-        let mut command = Cli::command().color(ColorChoice::Always);
+        let mut command = styled_command();
         command.print_help().ok();
         println!();
         return;
@@ -101,6 +102,10 @@ fn main() {
         parse_and_run(&normalize_ws(&args));
         return;
     }
+    if first == "daemon" {
+        console::soft_error("gitx 不提供 daemon 命令 (已移除, 也不会透传给 git daemon)");
+        std::process::exit(2);
+    }
     if github::is_download(first) {
         let mut argv = vec!["download".to_string()];
         argv.extend(args);
@@ -120,11 +125,12 @@ fn parse_and_run(argv: &[String]) {
     let mut full = vec!["gitx".to_string()];
     full.extend(argv.iter().cloned());
     let wants_help = argv.iter().any(|arg| arg == "-h" || arg == "--help");
-    let mut command = Cli::command();
-    if wants_help {
+    let command = if wants_help {
         // proot/Termux 里 isatty 探测不可靠, 帮助一律强制上色喵~
-        command = command.color(ColorChoice::Always);
-    }
+        styled_command()
+    } else {
+        Cli::command()
+    };
     match command.try_get_matches_from(full.iter()) {
         Ok(matches) => {
             let cli = match Cli::from_arg_matches(&matches) {
@@ -211,9 +217,21 @@ fn levenshtein(a: &str, b: &str) -> usize {
     prev[b.len()]
 }
 
+fn styled_command() -> clap::Command {
+    let styles = Styles::styled()
+        .header(AnsiColor::Magenta.on_default().effects(Effects::BOLD))
+        .usage(AnsiColor::Magenta.on_default().effects(Effects::BOLD))
+        .literal(AnsiColor::Cyan.on_default())
+        .placeholder(AnsiColor::BrightBlack.on_default())
+        .error(AnsiColor::Red.on_default().effects(Effects::BOLD))
+        .valid(AnsiColor::Green.on_default())
+        .invalid(AnsiColor::Yellow.on_default());
+    Cli::command().color(ColorChoice::Always).styles(styles)
+}
+
 fn print_help(rest: &[String]) {
     if rest.is_empty() {
-        let mut command = Cli::command().color(ColorChoice::Always);
+        let mut command = styled_command();
         command.print_help().ok();
         println!();
         return;
@@ -222,7 +240,7 @@ fn print_help(rest: &[String]) {
         let mut argv: Vec<String> = vec!["gitx".into()];
         argv.extend(rest.iter().cloned());
         argv.push("--help".into());
-        match Cli::command().color(ColorChoice::Always).try_get_matches_from(argv.iter()) {
+        match styled_command().try_get_matches_from(argv.iter()) {
             Ok(_) => {}
             Err(err) => {
                 let _ = err.print();
@@ -270,7 +288,6 @@ fn welcome() {
         ("gitx auth", "登录状态 / 切换账号 / 取令牌"),
         ("gitx api", "直通 gh api: 默认看限额 (rate_limit)"),
         ("gitx repos", "挑/搜我的仓库 -> 编辑设置"),
-        ("gitx daemon", "Rust 版无需守护进程 (兼容命令)"),
         ("gitx cache", "缓存: 查看 / 明细 / 清理 ~/.cache/gitx"),
         ("gitx upgrade", "自更新到最新版本 (下载走加速)"),
         ("gitx -h", "查看全部命令与选项"),

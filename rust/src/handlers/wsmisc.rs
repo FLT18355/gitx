@@ -1,4 +1,4 @@
-//! ws / config / cache / daemon / upgrade / doctor 处理喵~
+//! ws / config / cache / upgrade / doctor 处理喵~
 
 use crate::cache;
 use crate::cli::*;
@@ -87,18 +87,6 @@ pub fn cache(a: CacheCli) {
         Some(CacheCmd::List { all }) => cache::list_entries(all),
         Some(CacheCmd::Prune {}) => cache::prune(),
         Some(CacheCmd::Clear { yes }) => cache::clear(yes || crate::config::load().assume_yes),
-    }
-}
-
-pub fn daemon(a: DaemonCli) {
-    match a.cmd {
-        None => settings::daemon_status(),
-        Some(DaemonCmd::Status {}) => settings::daemon_status(),
-        Some(DaemonCmd::Start {}) => settings::daemon_control("start"),
-        Some(DaemonCmd::Stop {}) => settings::daemon_control("stop"),
-        Some(DaemonCmd::Restart {}) => settings::daemon_control("restart"),
-        Some(DaemonCmd::Bench { runs, cmd }) => settings::daemon_bench(runs, &cmd),
-        Some(DaemonCmd::Serve {}) => settings::daemon_serve(),
     }
 }
 

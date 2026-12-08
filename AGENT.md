@@ -27,10 +27,9 @@
 
 ## 与 Python 版的差异
 
-1. **daemon**：Rust 启动本身没有 Python 导入开销，`daemon status/start/stop/restart` 保留为无副作用兼容命令；`daemon bench` 仍可实测本机启动耗时。
-2. **交互挑选**：不做方向键 / 全屏滚动，改为编号 + 关键词筛选的普通终端问答，符合“纯 CLI、不引 TUI 库”。
-3. **upgrade**：按当前平台选择 Release 附件并替换当前可执行文件；找不到匹配二进制时打印下载地址，不强行安装 Python wheel。
-4. **repos 缓存**：gh 列表 / 详情当前每次回源，`--fresh` 仅为兼容参数；API 只读请求仍缓存 5 分钟。
+1. **交互挑选**：不做方向键 / 全屏滚动，改为编号 + 关键词筛选的普通终端问答，符合“纯 CLI、不引 TUI 库”。
+2. **upgrade**：按当前平台选择 Release 附件并替换当前可执行文件；找不到匹配二进制时打印下载地址，不强行安装 Python wheel。
+3. **repos 缓存**：gh 列表 / 详情当前每次回源，`--fresh` 仅为兼容参数；API 只读请求仍缓存 5 分钟。
 
 ## 目录结构
 
@@ -63,7 +62,7 @@ rust/
     ├── auth.rs          账号
     ├── repos/           我的仓库
     ├── proxy.rs         加速管理
-    ├── settings.rs      config / doctor / daemon
+    ├── settings.rs      config / doctor
     └── upgrade.rs       自更新
 ```
 

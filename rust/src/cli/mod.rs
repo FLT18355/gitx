@@ -109,8 +109,6 @@ pub enum Cmd {
     Config(ConfigCli),
     /// 缓存管理
     Cache(CacheCli),
-    /// 守护进程兼容命令 (Rust 版无需 daemon)
-    Daemon(DaemonCli),
     /// 自更新到最新版本
     Upgrade(UpgradeArgs),
     /// 环境自检

@@ -31,8 +31,6 @@ pub struct Config {
     pub token: String,
     pub cache: bool,
     pub cache_ttl: i64,
-    pub daemon: bool,
-    pub daemon_idle: i64,
     pub palette: String,
     pub remote: String,
     pub search_limit: i64,
@@ -56,8 +54,6 @@ impl Default for Config {
             token: String::new(),
             cache: true,
             cache_ttl: 300,
-            daemon: false,
-            daemon_idle: 300,
             palette: "auto".into(),
             remote: "origin".into(),
             search_limit: 10,
@@ -207,8 +203,6 @@ fn apply_toml(cfg: &mut Config, value: &toml::Value) {
             "token" => cfg.token = value_str(value),
             "cache" => cfg.cache = value_bool(value),
             "cache_ttl" => cfg.cache_ttl = value_int(value),
-            "daemon" => cfg.daemon = value_bool(value),
-            "daemon_idle" => cfg.daemon_idle = value_int(value),
             "palette" => cfg.palette = value_str(value),
             "remote" => cfg.remote = value_str(value),
             "search_limit" => cfg.search_limit = value_int(value),
@@ -284,13 +278,6 @@ pub fn save(cfg: &Config) -> Result<()> {
             ],
         ),
         (
-            "性能",
-            &[
-                ("daemon", toml::Value::Boolean(cfg.daemon), "Rust 版无需守护进程, 保留兼容"),
-                ("daemon_idle", toml::Value::Integer(cfg.daemon_idle), "守护进程空闲秒数 (兼容项)"),
-            ],
-        ),
-        (
             "界面",
             &[
                 ("color", toml::Value::String(cfg.color.clone()), "彩色输出: auto / never"),
@@ -355,8 +342,6 @@ impl Config {
             "token" => self.token = value.into(),
             "cache" => self.cache = parse_bool(value).ok_or_else(|| anyhow::anyhow!("不是布尔值: {raw}"))?,
             "cache_ttl" => self.cache_ttl = value.parse()?,
-            "daemon" => self.daemon = parse_bool(value).ok_or_else(|| anyhow::anyhow!("不是布尔值: {raw}"))?,
-            "daemon_idle" => self.daemon_idle = value.parse()?,
             "palette" => {
                 if !["auto", "terminal", "mocha"].contains(&value) {
                     bail!("palette 只能是 auto / terminal / mocha");
@@ -374,7 +359,7 @@ impl Config {
             }
             "assume_yes" => self.assume_yes = parse_bool(value).ok_or_else(|| anyhow::anyhow!("不是布尔值: {raw}"))?,
             _ => bail!(
-                "未知配置键: {key} (可用: proxy/release_proxy/branch/dest/workspace/resume/message/sync_rebase/token/cache/cache_ttl/daemon/daemon_idle/palette/remote/search_limit/repos_limit/color/assume_yes)"
+                "未知配置键: {key} (可用: proxy/release_proxy/branch/dest/workspace/resume/message/sync_rebase/token/cache/cache_ttl/palette/remote/search_limit/repos_limit/color/assume_yes)"
             ),
         }
         Ok(())
@@ -393,8 +378,6 @@ impl Config {
             "token" => self.token.clone(),
             "cache" => self.cache.to_string(),
             "cache_ttl" => self.cache_ttl.to_string(),
-            "daemon" => self.daemon.to_string(),
-            "daemon_idle" => self.daemon_idle.to_string(),
             "palette" => self.palette.clone(),
             "remote" => self.remote.clone(),
             "search_limit" => self.search_limit.to_string(),
@@ -417,7 +400,7 @@ impl Config {
     pub fn keys(&self) -> Vec<&'static str> {
         vec![
             "proxy", "release_proxy", "branch", "dest", "workspace", "resume", "message",
-            "sync_rebase", "token", "cache", "cache_ttl", "daemon", "daemon_idle", "palette",
+            "sync_rebase", "token", "cache", "cache_ttl", "palette",
             "remote", "search_limit", "repos_limit", "color", "assume_yes",
         ]
     }

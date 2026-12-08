@@ -32,11 +32,7 @@ static COLOR: OnceLock<bool> = OnceLock::new();
 pub fn set_color(mode: &str) {
     let enabled = match mode {
         "never" => false,
-        _ => {
-            std::env::var_os("NO_COLOR").is_none()
-                && (std::env::var("CLICOLOR_FORCE").map(|v| v != "0").unwrap_or(false)
-                    || io::stdout().is_terminal())
-        }
+        _ => std::env::var_os("NO_COLOR").is_none(),
     };
     let _ = COLOR.set(enabled);
 }

@@ -55,7 +55,6 @@ pub fn run(cli: Cli) -> i32 {
         Cmd::Ws(a) => ws(a),
         Cmd::Config(a) => config(a),
         Cmd::Cache(a) => cache(a),
-        Cmd::Daemon(a) => daemon(a),
         Cmd::Upgrade(a) => upgrade(a),
         Cmd::Doctor(a) => doctor(a),
     }

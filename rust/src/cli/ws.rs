@@ -1,4 +1,4 @@
-//! ws / config / cache / daemon 分组喵~
+//! ws / config / cache 分组喵~
 
 use clap::{Args, Subcommand};
 
@@ -226,31 +226,4 @@ pub enum CacheCmd {
         #[arg(short = 'y', long)]
         yes: bool,
     },
-}
-
-#[derive(Args, Debug)]
-pub struct DaemonCli {
-    #[command(subcommand)]
-    pub cmd: Option<DaemonCmd>,
-}
-
-#[derive(Subcommand, Debug)]
-pub enum DaemonCmd {
-    /// 守护进程状态
-    Status {},
-    /// 启动守护进程 (兼容命令)
-    Start {},
-    /// 停止守护进程 (兼容命令)
-    Stop {},
-    /// 重启守护进程 (兼容命令)
-    Restart {},
-    /// 实测启动耗时
-    Bench {
-        #[arg(short = 'n', long = "runs", default_value_t = 3)]
-        runs: i64,
-        #[arg(long = "cmd", default_value = "config path")]
-        cmd: String,
-    },
-    /// (内部) 前台运行守护进程
-    Serve {},
 }

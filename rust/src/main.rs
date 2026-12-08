@@ -84,7 +84,7 @@ fn main() {
         if first == "remote" || first == "submodule" {
             let subs = if first == "remote" { REMOTE_SUBS } else { SUBMODULE_SUBS };
             if let Some(second) = args.get(1) {
-                if !second.starts_with('-') && !subs.contains(&second.as_str()) {
+                if second != "-h" && second != "--help" && !subs.contains(&second.as_str()) {
                     std::process::exit(git::exec_git(&args));
                 }
             }

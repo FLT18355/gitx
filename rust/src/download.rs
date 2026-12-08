@@ -319,7 +319,12 @@ pub fn unpack(archive: &Path, dest: &str) -> Result<()> {
                 _ => continue,
             }
         };
-        if relative.as_os_str().is_empty() {
+        if relative.as_os_str().is_empty()
+            || relative.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_)))
+        {
+            continue;
+        }
+        if entry.header().entry_type().is_symlink() {
             continue;
         }
         let target = Path::new(dest).join(relative);

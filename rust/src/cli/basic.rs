@@ -244,6 +244,8 @@ pub enum SubmoduleCmd {
         paths: Vec<String>,
         #[arg(long = "init", default_value_t = true)]
         init: bool,
+        #[arg(long = "no-init", help = "不初始化未初始化的子模组")]
+        no_init: bool,
         #[arg(long)]
         remote: bool,
         #[arg(long, default_value_t = 0)]

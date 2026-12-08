@@ -40,6 +40,17 @@ fn request(url: &str, prefix: Option<&str>, headers: &[(&str, &str)]) -> Result<
 }
 
 pub fn api_get(url: &str, prefix: Option<&str>, quiet: bool) -> Option<Value> {
+    let chain = config::proxy_chain(prefix);
+    let last = chain.len().saturating_sub(1);
+    for (index, candidate) in chain.iter().enumerate() {
+        if let Some(value) = api_get_once(url, candidate.as_deref(), quiet && index == last) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn api_get_once(url: &str, prefix: Option<&str>, quiet: bool) -> Option<Value> {
     let ttl = config::load().cache_ttl;
     let key = format!("api:{url}");
     if ttl != 0 {
@@ -64,9 +75,6 @@ pub fn api_get(url: &str, prefix: Option<&str>, quiet: bool) -> Option<Value> {
             Some(data)
         }
         Err(ureq::Error::StatusCode(code)) => {
-            if prefix.is_some() && code >= 500 {
-                return api_get(url, None, quiet);
-            }
             if !quiet {
                 match code {
                     404 => console::soft_error("未找到该资源\n提示: 检查 owner/repo 是否正确, 或用 --tags 查看可用标签"),
@@ -79,9 +87,6 @@ pub fn api_get(url: &str, prefix: Option<&str>, quiet: bool) -> Option<Value> {
             None
         }
         Err(err) => {
-            if prefix.is_some() {
-                return api_get(url, None, quiet);
-            }
             if !quiet {
                 console::soft_error(&format!("API 请求失败: {err}\n提示: gitx proxy test 检查加速源, 或 --no-proxy 直连"));
             }
@@ -171,18 +176,8 @@ pub fn fetch(
             let _ = fs::remove_file(&part);
             return fetch(url, dest, prefix, headers, size, false);
         }
-        Err(ureq::Error::StatusCode(code)) => {
-            if prefix.is_some() && code >= 500 {
-                return fetch(url, dest, None, headers, size, resume);
-            }
-            bail!("下载失败 HTTP {code}: {url}")
-        }
-        Err(err) => {
-            if prefix.is_some() {
-                return fetch(url, dest, None, headers, size, resume);
-            }
-            bail!("下载失败: {err}\n提示: gitx proxy test 检查加速源, 或 gitx proxy on 开启加速")
-        }
+        Err(ureq::Error::StatusCode(code)) => bail!("下载失败 HTTP {code}: {url}"),
+        Err(err) => bail!("下载失败: {err}\n提示: gitx proxy test 检查加速源, 或 gitx proxy on 开启加速"),
     };
     let status = resp.status().as_u16();
     let append = start > 0 && status == 206;
@@ -221,7 +216,26 @@ pub fn fetch(
 }
 
 pub fn fetch_to(url: &str, dest: &str, prefix: Option<&str>, size: u64, resume: bool) -> Result<u64> {
-    fetch(url, dest, prefix, &[], size, resume)
+    let chain = config::proxy_chain(prefix);
+    let mut last_err = None;
+    for (index, candidate) in chain.iter().enumerate() {
+        // 同一加速源再试一次, 镜像偶发 TLS/EOF 很常见
+        for attempt in 0..2 {
+            match fetch(url, dest, candidate.as_deref(), &[], size, resume) {
+                Ok(written) => return Ok(written),
+                Err(err) => {
+                    last_err = Some(err);
+                    if attempt == 0 {
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                    }
+                }
+            }
+        }
+        if index + 1 < chain.len() {
+            console::warn("加速源下载失败, 换下一个节点重试...");
+        }
+    }
+    Err(last_err.unwrap_or_else(|| anyhow!("下载失败")))
 }
 
 pub fn urlencode(text: &str) -> String {

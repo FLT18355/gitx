@@ -519,6 +519,24 @@ pub fn uninstall_rewrite(prefix: &str, scope: &str) {
     }
 }
 
+/// 加速源重试链: 指定的源优先, 然后其它公共源; 只有显式直连 (None) 才走直连.
+pub fn proxy_chain(active: Option<&str>) -> Vec<Option<String>> {
+    let mut out: Vec<Option<String>> = Vec::new();
+    if let Some(prefix) = active {
+        out.push(Some(prefix.to_string()));
+        for (_, provider) in PROVIDERS {
+            if Some(*provider) != active {
+                out.push(Some((*provider).to_string()));
+            }
+        }
+    } else {
+        out.push(None);
+    }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|item| seen.insert(item.clone()));
+    out
+}
+
 pub fn probe(prefix: Option<&str>) -> (f64, bool) {
     let url = wrap("https://github.com/octocat/Hello-World.git", prefix);
     let started = std::time::Instant::now();

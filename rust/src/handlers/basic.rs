@@ -102,18 +102,60 @@ fn download_one(url: &str, dest: Option<&str>, a: &DownloadArgs, cfg: &config::C
 }
 
 fn download_many(urls: &[String], dest: Option<&str>, a: &DownloadArgs) {
-    let cfg = config::load();
     if urls.len() == 1 {
+        let cfg = config::load();
         download_one(&urls[0], dest, a, &cfg);
         return;
     }
+    let exe = std::env::current_exe().unwrap_or_else(|_| "gitx".into());
     let mut ok = 0;
     let mut failed = Vec::new();
     for (index, url) in urls.iter().enumerate() {
         console::step(&format!("[{}/{}] {url}", index + 1, urls.len()));
         let target = dest.map(|d| batch_target(url, d));
-        let result = std::panic::catch_unwind(|| download_one(url, target.as_deref(), a, &cfg));
-        if result.is_ok() { ok += 1; } else { failed.push(url.clone()); }
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.arg("download").arg(url);
+        if let Some(target) = target {
+            cmd.args(["-o", &target]);
+        }
+        if let Some(depth) = a.depth {
+            cmd.args(["--depth", &depth.to_string()]);
+        }
+        if !a.branch.is_empty() {
+            cmd.args(["--branch", &a.branch]);
+        }
+        if a.archive {
+            cmd.arg("--archive");
+        }
+        if a.extract {
+            cmd.arg("--extract");
+        }
+        if a.submodules {
+            cmd.arg("--submodules");
+        }
+        if a.fresh {
+            cmd.arg("--fresh");
+        }
+        if a.list_only {
+            cmd.arg("--list");
+        }
+        if a.source {
+            cmd.arg("--source");
+        }
+        for asset in &a.assets {
+            cmd.args(["--asset", asset]);
+        }
+        if let Some(proxy) = &a.proxy {
+            cmd.args(["--proxy", proxy]);
+        }
+        if a.no_proxy {
+            cmd.arg("--no-proxy");
+        }
+        if cmd.status().map(|st| st.success()).unwrap_or(false) {
+            ok += 1;
+        } else {
+            failed.push(url.clone());
+        }
     }
     if !failed.is_empty() {
         console::error(&format!("批量下载结束: 成功 {ok} 个, 失败 {} 个\n  失败: {}", failed.len(), failed.join("; ")));
@@ -272,7 +314,7 @@ pub fn submodule(a: SubmoduleCli) {
         None => sm::list(&a.path),
         Some(SubmoduleCmd::List {}) | Some(SubmoduleCmd::Status {}) => sm::list(&a.path),
         Some(SubmoduleCmd::Add { url, sub_path, name, branch, depth, force }) => sm::add(&url, sub_path.as_deref().unwrap_or(""), &name, &branch, depth, force, &a.path),
-        Some(SubmoduleCmd::Update { paths, init, remote, depth, jobs }) => sm::update(&paths, init, remote, depth, jobs, &a.path),
+        Some(SubmoduleCmd::Update { paths, init, no_init, remote, depth, jobs }) => sm::update(&paths, init && !no_init, remote, depth, jobs, &a.path),
         Some(SubmoduleCmd::Sync {}) => sm::sync(&a.path),
         Some(SubmoduleCmd::Remove { sub_path, yes }) => sm::remove(&sub_path, super::flags_yes(yes), &a.path),
     }

@@ -61,6 +61,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "rust/target/${{ matrix.target }}/release/gitx.exe" "dist/${{ matrix.name }}.exe"
           Compress-Archive -Path "dist/${{ matrix.name }}.exe" -DestinationPath "dist/${{ matrix.name }}.zip"
+          Remove-Item "dist/${{ matrix.name }}.exe"
           Get-ChildItem dist
 
       - name: Upload artifact

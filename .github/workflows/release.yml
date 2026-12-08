@@ -35,6 +35,9 @@ jobs:
             name: gitx-macos-arm64
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 【核心修复】确保手动触发时，拉取的是你指定的 tag 的代码，而不是 main 分支的最新代码
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -75,6 +78,8 @@ jobs:
     name: publish release
     needs: build
     runs-on: ubuntu-latest
+    # 【优化】防止手动触发时 tag 为空导致报错
+    if: github.event_name == 'push' || inputs.tag != ''
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -91,3 +96,5 @@ jobs:
           files: artifacts/*
           generate_release_notes: true
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
+          # 【修复】允许覆盖同名 Release 资产，防止重复运行 CI 报错
+          overwrite: true
